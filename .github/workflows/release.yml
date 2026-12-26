@@ -1,0 +1,66 @@
+name: Build and Package Lyrics.pot
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Test version string (no 'v' prefix)"
+        required: true
+        default: "0.1.0-test"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libcurl4-openssl-dev pkg-config
+
+      - name: Configure and Build with CMake
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release -j$(nproc)
+          echo "=== Built binaries ==="
+          find build -maxdepth 2 -type f -executable
+
+      - name: Resolve version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "VERSION=${{ github.event.inputs.version }}" >> $GITHUB_ENV
+          else
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+          fi
+
+      - name: Install nFPM
+        run: |
+          curl -sSL https://github.com/goreleaser/nfpm/releases/latest/download/nfpm_Linux_x86_64.tar.gz | tar -xz -C /usr/local/bin nfpm
+
+      - name: Generate distro packages
+        run: |
+          mkdir -p dist
+          for fmt in deb rpm apk archlinux; do
+            nfpm package --packager "$fmt" --config nfpm.yaml --target dist/
+          done
+          ls -lh dist/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyrics-pot-packages
+          path: dist/*
+
+      - name: Publish to GitHub Release (only on tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
