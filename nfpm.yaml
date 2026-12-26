@@ -8,7 +8,7 @@ homepage: "https://github.com/itzender5820/Lyrics.pot"
 license: "Apache-2.0"
 
 contents:
-  - src: ./build/lyrics_pot
+  - src: ./build/lyrics-pot
     dst: /usr/bin/lyrics-pot
     file_info:
       mode: 0755
